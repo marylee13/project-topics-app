@@ -1,5 +1,10 @@
+import io
 import streamlit as st
 import gamification as game
+from docx import Document
+from docx.shared import Cm, Pt
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
 from logic import (
     init_sheets, get_topics, get_topics_cached, get_student_booking, book_topic, unbook_topic,
     delete_topic, update_topic, add_topic, add_topics_bulk,
@@ -729,6 +734,62 @@ else:
             all_topics = get_topics(); all_subs = get_submissions()
         except Exception as e:
             st.warning(str(e)[:200]); all_topics, all_subs = [], []
+        booked_for_doc = [
+            t for t in all_topics
+            if t.get("is_booked") == 1 and str(t.get("title") or "").strip()
+        ]
+        booked_for_doc.sort(key=lambda t: str(t.get("title") or "").casefold())
+
+        doc = Document()
+        section = doc.sections[0]
+        section.top_margin = Cm(1.5)
+        section.bottom_margin = Cm(1.5)
+        section.left_margin = Cm(1.5)
+        section.right_margin = Cm(1.5)
+
+        heading = doc.add_heading("Забронированные темы проектов", level=1)
+        heading.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        table = doc.add_table(rows=1, cols=3)
+        table.style = "Table Grid"
+        table.alignment = WD_TABLE_ALIGNMENT.CENTER
+        table.autofit = False
+        widths = [Cm(11), Cm(7), Cm(5)]
+        headers = ["Тема", "ФИО", "Роспись"]
+        for cell, label, width in zip(table.rows[0].cells, headers, widths):
+            cell.text = label
+            cell.width = width
+            cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            for paragraph in cell.paragraphs:
+                for run in paragraph.runs:
+                    run.bold = True
+                    run.font.name = "Times New Roman"
+                    run.font.size = Pt(12)
+
+        for topic in booked_for_doc:
+            cells = table.add_row().cells
+            values = [str(topic.get("title") or "").strip(),
+                      str(topic.get("booked_by") or "").strip(), ""]
+            for cell, value, width in zip(cells, values, widths):
+                cell.text = value
+                cell.width = width
+                cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+                for paragraph in cell.paragraphs:
+                    for run in paragraph.runs:
+                        run.font.name = "Times New Roman"
+                        run.font.size = Pt(11)
+
+        doc_buffer = io.BytesIO()
+        doc.save(doc_buffer)
+        doc_buffer.seek(0)
+        st.download_button(
+            "📄 Скачать забронированные темы (Word)",
+            data=doc_buffer.getvalue(),
+            file_name="zabronirovannye_temy.docx",
+            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            disabled=not booked_for_doc,
+            help="В документ попадут только забронированные темы. Колонка «Роспись» останется пустой для подписи от руки.",
+        )
+        st.caption(f"В документе будет строк: {len(booked_for_doc)}")
         st.download_button("Темы CSV", data=topics_to_csv(all_topics), file_name="topics.csv", mime="text/csv")
         st.download_button("Работы CSV", data=submissions_to_csv(all_subs), file_name="subs.csv", mime="text/csv")
         st.metric("Тем", len(all_topics)); st.metric("Работ", len(all_subs)); st.metric("Вопросов", len(get_questions()))
