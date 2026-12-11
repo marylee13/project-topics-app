@@ -188,6 +188,48 @@ if role == "Ученик":
                                     if ok: st.success(msg); st.rerun()
                                     else: st.error(msg)
 
+
+        # Booked topics are shown below the free list for transparency.
+        booked_topics = [
+            t for t in get_topics(search=search_q.strip() or None)
+            if t.get("is_booked") == 1
+        ]
+        st.divider()
+        st.subheader("🔴 Уже забронированные темы")
+        st.caption("Эти темы уже выбраны другими учениками. Здесь видно, кто их забронировал.")
+        st.caption(f"Всего забронировано тем: **{len(booked_topics)}**")
+        if not booked_topics:
+            st.info("Пока никто не забронировал темы.")
+        else:
+            if sort_mode == "По алфавиту":
+                booked_groups = [("Все темы (А–Я)", sorted(
+                    booked_topics, key=lambda t: str(t.get("title") or "").casefold()
+                ))]
+            else:
+                booked_subjects = {}
+                for t in booked_topics:
+                    booked_subjects.setdefault(t.get("subject") or "Без предмета", []).append(t)
+                booked_groups = [
+                    (subj, sorted(items, key=lambda t: str(t.get("title") or "").casefold()))
+                    for subj, items in sorted(booked_subjects.items(), key=lambda pair: pair[0].casefold())
+                ]
+
+            for subj, items in booked_groups:
+                heading = subj if sort_mode == "По алфавиту" else f"📌 {subj}"
+                with st.expander(f"{heading} ({len(items)})", expanded=False):
+                    for t in items:
+                        st.markdown(f"🔴 **{t['title']}**")
+                        extra = [t.get("subject") or "Без предмета"]
+                        if t.get("grade"):
+                            extra.append(f"Класс: {t['grade']}")
+                        if t.get("booked_by"):
+                            extra.append(f"Забронировал(а): **{t['booked_by']}**")
+                        else:
+                            extra.append("Кто забронировал: имя не указано")
+                        if t.get("product"):
+                            extra.append(f"Продукт: {t['product']}")
+                        st.caption(" | ".join(extra))
+
     with tab2:
         st.subheader("Отправка работы")
         name = st.session_state.get("student_name", "")
