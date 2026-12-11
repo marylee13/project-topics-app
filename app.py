@@ -571,8 +571,16 @@ else:
                 if t["is_booked"] and st.button("🔓 Снять бронь", key=f"unbook_r{t.get('sheet_row', t['id'])}"):
                     _unbook(t); st.rerun()
                 with st.form(key=f"edit_{t['id']}"):
-                    idx = CLASSES.index(t["grade"]) if t["grade"] in CLASSES else 0
-                    eg = st.selectbox("Класс", CLASSES, index=idx, key=f"eg_{t['id']}")
+                    topic_grade_options = ["8", "Для всех классов"]
+                    current_grade = str(t.get("grade") or "").strip()
+                    if current_grade and current_grade not in topic_grade_options:
+                        topic_grade_options.append(current_grade)  # preserve older topic values
+                    eg = st.selectbox(
+                        "Класс",
+                        topic_grade_options,
+                        index=topic_grade_options.index(current_grade) if current_grade in topic_grade_options else 0,
+                        key=f"eg_{t['id']}",
+                    )
                     es = st.text_input("Предмет", value=t["subject"], key=f"es_{t['id']}")
                     et = st.text_input("Тема", value=t["title"], key=f"et_{t['id']}")
                     ep = st.text_input("Продукт", value=t["product"] or "", key=f"ep_{t['id']}")
@@ -588,7 +596,7 @@ else:
     with tab_t3:
         st.subheader("Добавить тему")
         with st.form("add_one", clear_on_submit=True):
-            ng = st.selectbox("Класс", CLASSES)
+            ng = st.selectbox("Класс", ["8", "Для всех классов"], help="Тему с вариантом «Для всех классов» смогут выбрать ученики любого класса.")
             ns = st.text_input("Предмет")
             nt = st.text_input("Тема")
             np_ = st.text_input("Продукт")
