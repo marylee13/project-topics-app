@@ -738,7 +738,43 @@ else:
             t for t in all_topics
             if t.get("is_booked") == 1 and str(t.get("title") or "").strip()
         ]
-        booked_for_doc.sort(key=lambda t: str(t.get("title") or "").casefold())
+
+        # Класс ученика сохраняется в достижении «Тема выбрана».
+        # Для старых записей дополнительно проверяем класс в отправленных работах.
+        student_classes = {}
+        try:
+            for submission in get_submissions():
+                student = str(submission.get("student_name") or "").strip()
+                cls = str(submission.get("student_class") or "").strip()
+                if student and cls:
+                    student_classes.setdefault(student, cls)
+        except Exception:
+            pass
+
+        for topic in booked_for_doc:
+            student = str(topic.get("booked_by") or "").strip()
+            cls = student_classes.get(student, "")
+            if student:
+                try:
+                    achievements = get_student_achievements(student)
+                    topic_badges = [
+                        a for a in achievements
+                        if a.get("badge_code") == "topic"
+                        and str(a.get("details") or "").strip() == str(topic.get("title") or "").strip()
+                        and str(a.get("student_class") or "").strip()
+                    ]
+                    if topic_badges:
+                        cls = topic_badges[-1].get("student_class") or cls
+                except Exception:
+                    pass
+            topic["_export_class"] = cls or "Класс не указан"
+
+        class_order = {name: index for index, name in enumerate(CLASSES)}
+        booked_for_doc.sort(key=lambda t: (
+            class_order.get(t.get("_export_class"), len(class_order)),
+            str(t.get("_export_class") or "").casefold(),
+            str(t.get("title") or "").casefold(),
+        ))
 
         doc = Document()
         section = doc.sections[0]
@@ -765,7 +801,20 @@ else:
                     run.font.name = "Times New Roman"
                     run.font.size = Pt(12)
 
+        current_class = None
         for topic in booked_for_doc:
+            cls = topic.get("_export_class", "Класс не указан")
+            if cls != current_class:
+                class_cells = table.add_row().cells
+                class_cells[0].merge(class_cells[1]).merge(class_cells[2])
+                class_cells[0].text = cls
+                for paragraph in class_cells[0].paragraphs:
+                    for run in paragraph.runs:
+                        run.bold = True
+                        run.font.name = "Times New Roman"
+                        run.font.size = Pt(11)
+                current_class = cls
+
             cells = table.add_row().cells
             values = [str(topic.get("title") or "").strip(),
                       str(topic.get("booked_by") or "").strip(), ""]
