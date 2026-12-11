@@ -271,18 +271,22 @@ def rows_to_records(values, expected_headers=None):
     return records
 
 def get_next_id(ws):
-    values = safe_get_all_values(ws, force_refresh=True)
-    records = rows_to_records(values)
-    if not records:
-        return 1
-    ids = []
-    for r in records:
-        try:
-            ids.append(int(float(str(r.get("id", 0)))))
-        except (TypeError, ValueError):
-            pass
-    return max(ids) + 1 if ids else 1
+    """Return the next numeric ID by scanning column A directly.
 
+    Do not depend on header-name parsing here: imported Google Sheets can
+    contain shifted/blank optional headers, while topic IDs are always stored
+    in the first column.
+    """
+    values = ws.col_values(1)
+    ids = []
+    for value in values[1:]:  # skip the header
+        try:
+            number = float(str(value).strip())
+            if number > 0 and number.is_integer():
+                ids.append(int(number))
+        except (TypeError, ValueError):
+            continue
+    return max(ids) + 1 if ids else 1
 
 def _ids_equal(a, b):
     sa, sb = str(a).strip(), str(b).strip()
