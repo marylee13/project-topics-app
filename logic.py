@@ -21,6 +21,7 @@ HEADERS = {
     "topics": ["id", "grade", "subject", "title", "product", "is_booked", "booked_by", "booked_at", "deadline", "description", "goal", "expected_result", "recommendations", "criteria"],
     "project_progress": ["id", "student_name", "topic_id", "step_code", "is_done", "updated_at"],
     "project_intro": ["id", "student_name", "topic_id", "relevance", "practical_value", "object", "subject", "goal", "tasks", "methods", "updated_at"],
+    "topic_templates": ["id", "topic_id", "template_id", "updated_at"],
     "submissions": ["id", "topic_id", "student_name", "student_class", "filename",
                     "drive_file_id", "drive_link", "status", "teacher_comment", "submitted_at", "updated_at",
                     "status_history", "versions"],
@@ -1278,3 +1279,45 @@ def submissions_to_csv(subs):
     for s in subs:
         w.writerow([s["id"], s["student_name"], s["student_class"], s["grade"], s["subject"], s["title"], s["status"], s["submitted_at"], s["teacher_comment"], s["drive_link"]])
     return buf.getvalue()
+
+def get_topic_template_overrides():
+    """Return teacher-selected outline template IDs keyed by topic ID."""
+    try:
+        ws = ensure_worksheet("topic_templates")
+        records = rows_to_records(safe_get_all_values(ws))
+        result = {}
+        for row in records:
+            topic_id = str(row.get("topic_id", "") or "").strip()
+            template_id = str(row.get("template_id", "") or "").strip()
+            if topic_id and template_id:
+                result[topic_id] = template_id
+        return result
+    except Exception:
+        logging.exception("Could not load topic template overrides")
+        return {}
+
+
+def set_topic_template_override(topic_id, template_id):
+    """Create/update a manual outline-template choice for one topic."""
+    topic_id = str(topic_id or "").strip()
+    template_id = str(template_id or "").strip()
+    if not topic_id or template_id not in {"1", "2", "3", "4", "5", "6", "7", "8"}:
+        return False, "Не удалось определить тему или тип шаблона."
+    try:
+        ws = ensure_worksheet("topic_templates")
+        records = rows_to_records(safe_get_all_values(ws, force_refresh=True))
+        row_num = None
+        for index, row in enumerate(records, start=2):
+            if str(row.get("topic_id", "")).strip() == topic_id:
+                row_num = index
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if row_num is None:
+            ws.append_row([get_next_id(ws), topic_id, template_id, now], value_input_option="USER_ENTERED")
+        else:
+            ws.update(f"C{row_num}:D{row_num}", [[template_id, now]], value_input_option="USER_ENTERED")
+        clear_sheet_read_cache()
+        log_action("учитель", "изменён шаблон оглавления", f"topic_id={topic_id}; template={template_id}")
+        return True, "Тип шаблона сохранён."
+    except Exception as e:
+        logging.exception("Could not save topic template override")
+        return False, f"Не удалось сохранить тип шаблона: {str(e)[:160]}"
