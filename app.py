@@ -1,5 +1,6 @@
 import io
 import streamlit as st
+from outline_templates import TEMPLATE_NAMES, classify_topic, get_outline
 import gamification as game
 from docx import Document
 from docx.shared import Cm, Pt
@@ -17,6 +18,7 @@ from logic import (
     get_student_level, get_next_steps, teacher_award_badge, LEVELS,
     PROJECT_ROADMAP_STEPS, get_project_progress, set_project_step,
     get_project_intro, save_project_intro,
+    get_topic_template_overrides, set_topic_template_override,
 )
 
 CLASSES = ["8А", "8Б", "8В", "8Г", "8Д", "8Е"]
@@ -276,6 +278,17 @@ if role == "Ученик":
                 st.info("Тема не выбрана.")
 
             if booking:
+                try:
+                    template_overrides = get_topic_template_overrides()
+                except Exception:
+                    template_overrides = {}
+                topic_key = str(booking.get("id", ""))
+                selected_template = template_overrides.get(topic_key, classify_topic(booking))
+                with st.expander("📑 Подсказка: пример оглавления для моей темы", expanded=False):
+                    st.caption("Это готовый каркас оглавления. Его можно адаптировать под вашу тему и фактически выполненную работу.")
+                    for outline_line in get_outline(booking, selected_template):
+                        st.write(outline_line)
+
                 st.markdown("#### ✍️ Введение проекта")
                 st.caption("Заполните основные пункты введения. Подсказки помогут сформулировать мысли самостоятельно. Черновик сохраняется в вашем кабинете и его можно редактировать.")
                 intro = get_project_intro(name, booking["id"])
@@ -715,6 +728,57 @@ else:
                                     update_topic(t["id"], eg, es, et, ep, ed, e_desc, e_goal, e_result, e_recommend, e_criteria); st.rerun()
         else:
             st.info("Тем пока нет.")
+
+        st.divider()
+        st.subheader("📑 Шаблоны оглавлений для всех тем")
+        st.caption("Таблица автоматически сопоставляет каждой теме один из восьми шаблонов. Если автоматический выбор не подходит, выберите тему ниже и задайте другой шаблон вручную. Ручной выбор сохраняется отдельно и не меняет название темы, бронь или данные ученика.")
+        try:
+            all_outline_topics = get_topics()
+            outline_overrides = get_topic_template_overrides()
+            import pandas as pd
+            outline_rows = []
+            for item in all_outline_topics:
+                tid = str(item.get("id", ""))
+                auto_id = classify_topic(item)
+                final_id = outline_overrides.get(tid, auto_id)
+                outline_rows.append({
+                    "ID": tid,
+                    "Предмет": item.get("subject", ""),
+                    "Тема": item.get("title", ""),
+                    "Продукт": item.get("product", ""),
+                    "Шаблон": f"{final_id}. {TEMPLATE_NAMES[final_id]}",
+                    "Назначение": "Изменён учителем" if tid in outline_overrides else "Автоматически",
+                })
+            outline_df = pd.DataFrame(outline_rows)
+            st.caption(f"Всего тем в таблице: {len(outline_df)} · вручную изменено: {len(outline_overrides)}")
+            st.dataframe(outline_df, use_container_width=True, hide_index=True)
+            topic_choices = {
+                f"ID {row['ID']} · {row['Тема']}": row
+                for row in outline_rows
+            }
+            if topic_choices:
+                chosen_label = st.selectbox("Тема для ручной настройки шаблона", list(topic_choices.keys()), key="outline_topic_choice")
+                chosen = topic_choices[chosen_label]
+                current_id = str(chosen["Шаблон"]).split(".", 1)[0]
+                template_options = list(TEMPLATE_NAMES.keys())
+                new_template_id = st.selectbox(
+                    "Тип шаблона",
+                    template_options,
+                    index=template_options.index(current_id),
+                    format_func=lambda value: f"{value}. {TEMPLATE_NAMES[value]}",
+                    key=f"outline_template_select_{chosen['ID']}",
+                )
+                if st.button("💾 Сохранить тип шаблона", key=f"save_outline_template_{chosen['ID']}", type="primary"):
+                    ok, msg = set_topic_template_override(chosen["ID"], new_template_id)
+                    st.success(msg) if ok else st.error(msg)
+                    if ok:
+                        st.rerun()
+                with st.expander("Предварительный просмотр оглавления"):
+                    preview_topic = next((x for x in all_outline_topics if str(x.get("id")) == str(chosen["ID"])), {})
+                    for outline_line in get_outline(preview_topic, new_template_id):
+                        st.write(outline_line)
+        except Exception as e:
+            st.warning(f"Не удалось загрузить таблицу шаблонов: {str(e)[:180]}")
 
     with tab_t3:
         st.subheader("Добавить тему")
