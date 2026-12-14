@@ -51,6 +51,82 @@ def product_tip(product: str) -> str:
             return tip
     return "Укажите цель, для кого продукт, 3–5 фактов и понятный вывод."
 
+
+
+def make_intro_outline_docx(student_name, student_class, booking, intro, outline):
+    """Build an editable Word document containing the outline and saved introduction."""
+    doc = Document()
+    section = doc.sections[0]
+    section.top_margin = Cm(2)
+    section.bottom_margin = Cm(2)
+    section.left_margin = Cm(3)
+    section.right_margin = Cm(1.5)
+
+    normal = doc.styles["Normal"]
+    normal.font.name = "Times New Roman"
+    normal.font.size = Pt(14)
+    normal.paragraph_format.line_spacing = 1.5
+    normal.paragraph_format.first_line_indent = Cm(1.25)
+
+    title = doc.add_paragraph()
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    title.paragraph_format.first_line_indent = Cm(0)
+    run = title.add_run(str(booking.get("title") or "Проект"))
+    run.bold = True
+    run.font.name = "Times New Roman"
+    run.font.size = Pt(16)
+
+    for label, value in (("Ученик(ца)", student_name), ("Класс", student_class), ("Предмет", booking.get("subject", ""))):
+        p = doc.add_paragraph()
+        p.paragraph_format.first_line_indent = Cm(0)
+        p.add_run(label + ": ").bold = True
+        p.add_run(str(value or ""))
+
+    doc.add_page_break()
+    heading = doc.add_paragraph()
+    heading.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    heading.paragraph_format.first_line_indent = Cm(0)
+    r = heading.add_run("СОДЕРЖАНИЕ")
+    r.bold = True
+    r.font.size = Pt(16)
+
+    for line in outline:
+        p = doc.add_paragraph()
+        p.paragraph_format.first_line_indent = Cm(0)
+        p.paragraph_format.left_indent = Cm(1 if line.startswith(("1.", "2.")) else 0)
+        p.add_run(str(line))
+
+    doc.add_page_break()
+    heading = doc.add_paragraph()
+    heading.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    heading.paragraph_format.first_line_indent = Cm(0)
+    r = heading.add_run("ВВЕДЕНИЕ")
+    r.bold = True
+    r.font.size = Pt(16)
+
+    intro_sections = [
+        ("Актуальность проекта", intro.get("relevance", "")),
+        ("Практическая значимость", intro.get("practical_value", "")),
+        ("Объект исследования", intro.get("object", "")),
+        ("Предмет исследования", intro.get("subject", "")),
+        ("Цель проекта", intro.get("goal", "")),
+        ("Задачи проекта", intro.get("tasks", "")),
+        ("Методы исследования", intro.get("methods", "")),
+    ]
+    for label, value in intro_sections:
+        p = doc.add_paragraph()
+        p.paragraph_format.first_line_indent = Cm(0)
+        r = p.add_run(label)
+        r.bold = True
+        if value:
+            for paragraph_text in str(value).splitlines():
+                p = doc.add_paragraph(paragraph_text)
+
+    output = io.BytesIO()
+    doc.save(output)
+    output.seek(0)
+    return output.getvalue()
+
 def _book(topic, student_name, student_class=""):
     try:
         return book_topic(topic["id"], student_name, sheet_row=topic.get("sheet_row"), expected_title=topic.get("title") or "", student_class=student_class or st.session_state.get("student_class", ""))
@@ -377,6 +453,27 @@ if role == "Ученик":
                             st.rerun()
                         else:
                             st.error(message)
+                required_intro_fields = ("relevance", "practical_value", "object", "subject", "goal", "tasks", "methods")
+                if all(str(intro.get(field, "") or "").strip() for field in required_intro_fields):
+                    docx_data = make_intro_outline_docx(
+                        name,
+                        st.session_state.get("student_class", ""),
+                        booking,
+                        intro,
+                        get_outline(booking, selected_template),
+                    )
+                    safe_name = "".join(ch for ch in name if ch.isalnum() or ch in " _-").strip().replace(" ", "_")
+                    st.download_button(
+                        "📥 Скачать оглавление и введение (.docx)",
+                        data=docx_data,
+                        file_name=f"Оглавление_и_введение_{safe_name or 'ученик'}.docx",
+                        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        key=f"download_intro_outline_{booking['id']}",
+                        help="Скачайте редактируемый документ Word и при необходимости внесите в него изменения.",
+                    )
+                else:
+                    st.info("Чтобы скачать документ, заполните и сохраните все семь пунктов введения.")
+
             else:
                 st.info("Форма введения появится после выбора темы проекта.")
 
