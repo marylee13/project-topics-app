@@ -16,6 +16,7 @@ from logic import (
     get_student_achievements, get_badge_progress, get_student_points, BADGES,
     get_student_level, get_next_steps, teacher_award_badge, LEVELS,
     PROJECT_ROADMAP_STEPS, get_project_progress, set_project_step,
+    get_project_intro, save_project_intro,
 )
 
 CLASSES = ["8А", "8Б", "8В", "8Г", "8Д", "8Е"]
@@ -273,6 +274,98 @@ if role == "Ученик":
                 st.caption(booking["subject"] + (f" · {booking['product']}" if booking.get("product") else ""))
             else:
                 st.info("Тема не выбрана.")
+
+            if booking:
+                st.markdown("#### ✍️ Введение проекта")
+                st.caption("Заполните основные пункты введения. Подсказки помогут сформулировать мысли самостоятельно. Черновик сохраняется в вашем кабинете и его можно редактировать.")
+                intro = get_project_intro(name, booking["id"])
+                with st.form(f"project_intro_form_{booking['id']}"):
+                    st.markdown("**1. Актуальность проекта**")
+                    st.caption("Почему эта тема важна именно сейчас? Какую проблему вы заметили? Кому она мешает или чем полезно её решение?")
+                    relevance = st.text_area(
+                        "Актуальность",
+                        value=intro.get("relevance", ""),
+                        placeholder="Например: Актуальность проекта обусловлена тем, что ...",
+                        height=110,
+                        label_visibility="collapsed",
+                    )
+                    st.markdown("**2. Практическая значимость**")
+                    st.caption("Где и кем можно будет воспользоваться результатом проекта? Какую реальную пользу он принесёт?")
+                    practical_value = st.text_area(
+                        "Практическая значимость",
+                        value=intro.get("practical_value", ""),
+                        placeholder="Например: Практическая значимость исследования заключается в том, что ...",
+                        height=110,
+                        label_visibility="collapsed",
+                    )
+                    st.markdown("**3. Объект исследования**")
+                    st.caption("Что в целом вы изучаете? Это более широкая область, процесс, явление или технология.")
+                    object_value = st.text_area(
+                        "Объект",
+                        value=intro.get("object", ""),
+                        placeholder="Объектом исследования является ...",
+                        height=80,
+                        label_visibility="collapsed",
+                    )
+                    st.markdown("**4. Предмет исследования**")
+                    st.caption("Какую конкретную сторону объекта, свойство или особенность вы рассматриваете? Предмет уже объекта.")
+                    subject_value = st.text_area(
+                        "Предмет",
+                        value=intro.get("subject", ""),
+                        placeholder="Предмет исследования — ...",
+                        height=80,
+                        label_visibility="collapsed",
+                    )
+                    st.markdown("**5. Цель проекта**")
+                    st.caption("Какой конечный результат вы хотите получить? Цель формулируется конкретно и обычно начинается со слов «разработать», «создать», «изучить», «выяснить» или «определить».")
+                    goal_value = st.text_area(
+                        "Цель",
+                        value=intro.get("goal", ""),
+                        placeholder="Цель данной работы — ...",
+                        height=90,
+                        label_visibility="collapsed",
+                    )
+                    st.markdown("**6. Задачи проекта**")
+                    st.caption("Разбейте путь к цели на последовательные шаги: изучить информацию, выбрать способ работы, выполнить практическую часть, проверить результат, сделать выводы. Каждая задача начинается с глагола.")
+                    tasks_value = st.text_area(
+                        "Задачи",
+                        value=intro.get("tasks", ""),
+                        placeholder="1) изучить ...\n2) определить ...\n3) разработать / провести ...\n4) проверить ...\n5) проанализировать результат ...",
+                        height=150,
+                        label_visibility="collapsed",
+                    )
+                    st.markdown("**7. Методы исследования**")
+                    st.caption("Какими способами вы будете получать и проверять информацию? Например: анализ источников, сравнение, наблюдение, опрос, анкетирование, эксперимент, моделирование, тестирование.")
+                    methods_value = st.text_area(
+                        "Методы",
+                        value=intro.get("methods", ""),
+                        placeholder="В работе использованы (будут использованы) следующие методы: ...",
+                        height=90,
+                        label_visibility="collapsed",
+                    )
+                    if intro.get("updated_at"):
+                        st.caption(f"Последнее сохранение: {intro['updated_at']}")
+                    if st.form_submit_button("💾 Сохранить введение", type="primary"):
+                        ok, message = save_project_intro(
+                            name,
+                            booking["id"],
+                            {
+                                "relevance": relevance,
+                                "practical_value": practical_value,
+                                "object": object_value,
+                                "subject": subject_value,
+                                "goal": goal_value,
+                                "tasks": tasks_value,
+                                "methods": methods_value,
+                            },
+                        )
+                        if ok:
+                            st.success(message)
+                            st.rerun()
+                        else:
+                            st.error(message)
+            else:
+                st.info("Форма введения появится после выбора темы проекта.")
 
             st.markdown("#### 🏅 Уровень и достижения")
             lvl = get_student_level(name)
