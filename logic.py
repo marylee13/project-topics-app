@@ -347,6 +347,9 @@ def add_topic(grade, subject, title, product, deadline="", description="", goal=
         log_action("учитель", "добавлена тема", f"id={new_id}, {grade}: {subject}: {title}")
     except Exception:
         pass
+    # Invalidate both the parsed topics cache and the raw Google Sheets snapshot.
+    # Otherwise the dashboard can keep showing the previous topic count for up to 30 seconds.
+    clear_sheet_read_cache()
     get_topics_cached.clear()
     return new_id
 
@@ -383,6 +386,8 @@ def add_topics_bulk(rows):
         log_action("учитель", "массовое добавление тем", f"добавлено: {len(batch)}")
     except Exception:
         pass
+    # Invalidate both cache layers so the teacher dashboard immediately sees every added row.
+    clear_sheet_read_cache()
     get_topics_cached.clear()
     return len(batch)
 
