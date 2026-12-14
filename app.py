@@ -752,6 +752,7 @@ else:
             outline_df = pd.DataFrame(outline_rows)
             st.caption(f"Всего тем в таблице: {len(outline_df)} · вручную изменено: {len(outline_overrides)}")
             st.dataframe(outline_df, use_container_width=True, hide_index=True)
+            st.download_button("⬇️ Скачать таблицу соответствия (CSV)", data=outline_df.to_csv(index=False).encode("utf-8-sig"), file_name="соответствие_тем_шаблонам.csv", mime="text/csv", key="download_outline_mapping")
             topic_choices = {
                 f"ID {row['ID']} · {row['Тема']}": row
                 for row in outline_rows
