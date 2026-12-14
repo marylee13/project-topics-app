@@ -20,6 +20,7 @@ TEACHER_PASSWORD = "marylee_13"
 HEADERS = {
     "topics": ["id", "grade", "subject", "title", "product", "is_booked", "booked_by", "booked_at", "deadline", "description", "goal", "expected_result", "recommendations", "criteria"],
     "project_progress": ["id", "student_name", "topic_id", "step_code", "is_done", "updated_at"],
+    "project_intro": ["id", "student_name", "topic_id", "relevance", "practical_value", "object", "subject", "goal", "tasks", "methods", "updated_at"],
     "submissions": ["id", "topic_id", "student_name", "student_class", "filename",
                     "drive_file_id", "drive_link", "status", "teacher_comment", "submitted_at", "updated_at",
                     "status_history", "versions"],
@@ -902,6 +903,71 @@ def update_submission_status(sub_id, status, comment=""):
 
 def get_student_submissions(student_name):
     return [s for s in get_submissions() if s["student_name"] == student_name]
+
+
+def get_project_intro(student_name, topic_id):
+    """Load a student's saved project introduction for the selected topic."""
+    student_name = (student_name or "").strip()
+    if not student_name or topic_id is None:
+        return {}
+    try:
+        ws = ensure_worksheet("project_intro")
+        records = rows_to_records(safe_get_all_values(ws))
+        for row in reversed(records):
+            if (str(row.get("student_name", "")).strip() == student_name
+                    and _ids_equal(row.get("topic_id", ""), topic_id)):
+                return {
+                    "relevance": str(row.get("relevance", "") or ""),
+                    "practical_value": str(row.get("practical_value", "") or ""),
+                    "object": str(row.get("object", "") or ""),
+                    "subject": str(row.get("subject", "") or ""),
+                    "goal": str(row.get("goal", "") or ""),
+                    "tasks": str(row.get("tasks", "") or ""),
+                    "methods": str(row.get("methods", "") or ""),
+                    "updated_at": str(row.get("updated_at", "") or ""),
+                }
+    except Exception:
+        logging.exception("Could not load project introduction")
+    return {}
+
+
+def save_project_intro(student_name, topic_id, fields):
+    """Create or update a student's introduction draft without touching other records."""
+    student_name = (student_name or "").strip()
+    if not student_name or topic_id is None:
+        return False, "Не удалось определить ученика или тему."
+    names = ["relevance", "practical_value", "object", "subject", "goal", "tasks", "methods"]
+    values = [str(fields.get(key, "") or "").strip() for key in names]
+    labels = ["Актуальность", "Практическая значимость", "Объект", "Предмет", "Цель", "Задачи", "Методы"]
+    missing = [label for label, value in zip(labels, values) if not value]
+    if missing:
+        return False, "Заполните пункты: " + ", ".join(missing) + "."
+    try:
+        ws = ensure_worksheet("project_intro")
+        records = rows_to_records(safe_get_all_values(ws, force_refresh=True))
+        row_num = None
+        for index, row in enumerate(records, start=2):
+            if (str(row.get("student_name", "")).strip() == student_name
+                    and _ids_equal(row.get("topic_id", ""), topic_id)):
+                row_num = index
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if row_num is None:
+            new_id = get_next_id(ws)
+            ws.append_row([new_id, student_name, topic_id] + values + [now], value_input_option="USER_ENTERED")
+        else:
+            start_col = 4
+            end_col = 11
+            ws.update(
+                f"{rowcol_to_a1(row_num, start_col)}:{rowcol_to_a1(row_num, end_col)}",
+                [values + [now]],
+                value_input_option="USER_ENTERED",
+            )
+        clear_sheet_read_cache()
+        log_action(student_name, "сохранено введение проекта", f"topic_id={topic_id}")
+        return True, "Введение сохранено. Вы можете вернуться и отредактировать его позже."
+    except Exception as e:
+        logging.exception("Could not save project introduction")
+        return False, f"Не удалось сохранить введение: {str(e)[:180]}"
 
 
 def get_action_log(limit=100):
