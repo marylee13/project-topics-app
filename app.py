@@ -628,15 +628,25 @@ else:
         if not booked:
             st.info("Нет занятых тем.")
         else:
-            for t in booked:
-                c1, c2 = st.columns([5, 1])
-                with c1:
-                    st.markdown(f"🔴 **{t.get('booked_by') or '—'}** · {t['subject']} — {t['title']}")
-                with c2:
-                    if st.button("Снять", key=f"ub_{t.get('sheet_row', t['id'])}", type="primary"):
-                        ok, msg = _unbook(t)
-                        st.success(msg) if ok else st.error(msg)
-                        st.rerun()
+            booked_by_subject = {}
+            for topic in booked:
+                subject_name = str(topic.get("subject") or "Без предмета").strip()
+                booked_by_subject.setdefault(subject_name, []).append(topic)
+            for subject_name in sorted(booked_by_subject, key=str.casefold):
+                subject_topics = sorted(
+                    booked_by_subject[subject_name],
+                    key=lambda topic: str(topic.get("title") or "").casefold(),
+                )
+                with st.expander(f"📌 {subject_name} ({len(subject_topics)})", expanded=True):
+                    for t in subject_topics:
+                        c1, c2 = st.columns([5, 1])
+                        with c1:
+                            st.markdown(f"🔴 **{t.get('booked_by') or '—'}** · {t.get('title') or 'Без названия'}")
+                        with c2:
+                            if st.button("Снять", key=f"ub_{t.get('sheet_row', t['id'])}", type="primary"):
+                                ok, msg = _unbook(t)
+                                st.success(msg) if ok else st.error(msg)
+                                st.rerun()
         st.divider()
         st.subheader("Забронировать за ученика")
         try:
@@ -663,33 +673,48 @@ else:
         except Exception as e:
             st.warning(f"Не удалось загрузить темы: {str(e)[:180]}")
             topics = []
-        for t in topics:
-            status = "🔴" if t["is_booked"] else "🟢"
-            with st.expander(f"{status} {t['subject']} — {t['title']}"):
-                if t["is_booked"] and st.button("🔓 Снять бронь", key=f"unbook_r{t.get('sheet_row', t['id'])}"):
-                    _unbook(t); st.rerun()
-                with st.form(key=f"edit_{t['id']}"):
-                    topic_grade_options = ["8", "Для всех классов"]
-                    current_grade = str(t.get("grade") or "").strip()
-                    if current_grade and current_grade not in topic_grade_options:
-                        topic_grade_options.append(current_grade)  # preserve older topic values
-                    eg = st.selectbox(
-                        "Класс",
-                        topic_grade_options,
-                        index=topic_grade_options.index(current_grade) if current_grade in topic_grade_options else 0,
-                        key=f"eg_{t['id']}",
-                    )
-                    es = st.text_input("Предмет", value=t["subject"], key=f"es_{t['id']}")
-                    et = st.text_input("Тема", value=t["title"], key=f"et_{t['id']}")
-                    ep = st.text_input("Продукт", value=t["product"] or "", key=f"ep_{t['id']}")
-                    ed = st.text_input("Дедлайн", value=t["deadline"] or "", key=f"ed_{t['id']}")
-                    e_desc = st.text_area("Описание", value=t.get("description", ""), key=f"desc_{t['id']}")
-                    e_goal = st.text_area("Цель проекта", value=t.get("goal", ""), key=f"goal_{t['id']}")
-                    e_result = st.text_area("Ожидаемый результат", value=t.get("expected_result", ""), key=f"result_{t['id']}")
-                    e_recommend = st.text_area("Рекомендации", value=t.get("recommendations", ""), key=f"recommend_{t['id']}")
-                    e_criteria = st.text_area("Критерии оценки", value=t.get("criteria", ""), key=f"criteria_{t['id']}")
-                    if st.form_submit_button("💾 Сохранить"):
-                        update_topic(t["id"], eg, es, et, ep, ed, e_desc, e_goal, e_result, e_recommend, e_criteria); st.rerun()
+        if topics:
+            topics_by_subject = {}
+            for topic in topics:
+                subject_name = str(topic.get("subject") or "Без предмета").strip()
+                topics_by_subject.setdefault(subject_name, []).append(topic)
+
+            st.caption("Темы сгруппированы по предметам; внутри каждого предмета — по алфавиту.")
+            for subject_name in sorted(topics_by_subject, key=str.casefold):
+                subject_topics = sorted(
+                    topics_by_subject[subject_name],
+                    key=lambda topic: str(topic.get("title") or "").casefold(),
+                )
+                with st.expander(f"📚 {subject_name} ({len(subject_topics)})", expanded=True):
+                    for t in subject_topics:
+                        status = "🔴" if t["is_booked"] else "🟢"
+                        with st.expander(f"{status} {t.get('title') or 'Без названия'}"):
+                            if t["is_booked"] and st.button("🔓 Снять бронь", key=f"unbook_r{t.get('sheet_row', t['id'])}"):
+                                _unbook(t); st.rerun()
+                            with st.form(key=f"edit_{t['id']}"):
+                                topic_grade_options = ["8", "Для всех классов"]
+                                current_grade = str(t.get("grade") or "").strip()
+                                if current_grade and current_grade not in topic_grade_options:
+                                    topic_grade_options.append(current_grade)  # preserve older topic values
+                                eg = st.selectbox(
+                                    "Класс",
+                                    topic_grade_options,
+                                    index=topic_grade_options.index(current_grade) if current_grade in topic_grade_options else 0,
+                                    key=f"eg_{t['id']}",
+                                )
+                                es = st.text_input("Предмет", value=t["subject"], key=f"es_{t['id']}")
+                                et = st.text_input("Тема", value=t["title"], key=f"et_{t['id']}")
+                                ep = st.text_input("Продукт", value=t["product"] or "", key=f"ep_{t['id']}")
+                                ed = st.text_input("Дедлайн", value=t["deadline"] or "", key=f"ed_{t['id']}")
+                                e_desc = st.text_area("Описание", value=t.get("description", ""), key=f"desc_{t['id']}")
+                                e_goal = st.text_area("Цель проекта", value=t.get("goal", ""), key=f"goal_{t['id']}")
+                                e_result = st.text_area("Ожидаемый результат", value=t.get("expected_result", ""), key=f"result_{t['id']}")
+                                e_recommend = st.text_area("Рекомендации", value=t.get("recommendations", ""), key=f"recommend_{t['id']}")
+                                e_criteria = st.text_area("Критерии оценки", value=t.get("criteria", ""), key=f"criteria_{t['id']}")
+                                if st.form_submit_button("💾 Сохранить"):
+                                    update_topic(t["id"], eg, es, et, ep, ed, e_desc, e_goal, e_result, e_recommend, e_criteria); st.rerun()
+        else:
+            st.info("Тем пока нет.")
 
     with tab_t3:
         st.subheader("Добавить тему")
