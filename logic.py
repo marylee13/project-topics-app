@@ -359,8 +359,8 @@ def add_topic(grade, subject, title, product, deadline="", description="", goal=
         if ws.col_count < end_col:
             ws.add_cols(end_col - ws.col_count)
         ws.update(
-            f"{rowcol_to_a1(1, start_col)}:{rowcol_to_a1(1, end_col)}",
-            [missing],
+            values=[missing],
+            range_name=f"{rowcol_to_a1(1, start_col)}:{rowcol_to_a1(1, end_col)}",
             value_input_option="USER_ENTERED",
         )
         headers.extend(missing)
@@ -396,7 +396,7 @@ def add_topic(grade, subject, title, product, deadline="", description="", goal=
     if ws.col_count < last_col:
         ws.add_cols(last_col - ws.col_count)
     write_range = f"A{target_row}:{rowcol_to_a1(target_row, last_col)}"
-    ws.update(write_range, [row], value_input_option="USER_ENTERED")
+    ws.update(values=[row], range_name=write_range, value_input_option="USER_ENTERED")
 
     # Confirm that Google Sheets actually contains the new row before reporting success.
     clear_sheet_read_cache()
