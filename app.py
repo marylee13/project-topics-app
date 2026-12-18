@@ -892,9 +892,19 @@ else:
             n_recommend = st.text_area("Рекомендации")
             n_criteria = st.text_area("Критерии оценки")
             if st.form_submit_button("Добавить", type="primary"):
-                if ns.strip() and nt.strip():
-                    add_topic(ng, ns.strip(), nt.strip(), np_.strip(), nd.strip(), n_desc, n_goal, n_result, n_recommend, n_criteria)
-                    st.success("Добавлено"); st.rerun()
+                if not ns.strip() or not nt.strip():
+                    st.error("Заполните обязательные поля: «Предмет» и «Тема».")
+                else:
+                    try:
+                        new_topic_id = add_topic(
+                            ng, ns.strip(), nt.strip(), np_.strip(), nd.strip(),
+                            n_desc, n_goal, n_result, n_recommend, n_criteria,
+                        )
+                        st.success(f"Тема сохранена в Google Таблицы (ID {new_topic_id}). Обновляю список…")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Не удалось сохранить тему в Google Таблицы: {str(e)[:400]}")
+                        st.info("Тема не считается добавленной, пока приложение не подтвердит её сохранение. Проверьте лист topics и попробуйте ещё раз.")
         bulk_text = st.text_area("Массово (класс;предмет;тема;продукт;дедлайн)", height=120)
         if st.button("Загрузить пакет"):
             rows = []
