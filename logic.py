@@ -410,42 +410,115 @@ def add_topic(grade, subject, title, product, deadline="", description="", goal=
 
 
 def add_topics_bulk(rows):
+    """Append multiple topics using worksheet header names, not fixed column positions."""
     prepared = []
-    for r in rows:
-        title = str(r.get("title", "")).strip()
-        subject = str(r.get("subject", "")).strip()
+    for item in rows:
+        title = str(item.get("title", "")).strip()
+        subject = str(item.get("subject", "")).strip()
         if not title or not subject:
             continue
-        prepared.append({"grade": str(r.get("grade", "8А")).strip() or "8А", "subject": subject, "title": title,
-                         "product": str(r.get("product", "")).strip(), "deadline": str(r.get("deadline", "")).strip()})
+        prepared.append({
+            "grade": str(item.get("grade", "8А")).strip() or "8А",
+            "subject": subject,
+            "title": title,
+            "product": str(item.get("product", "")).strip(),
+            "deadline": str(item.get("deadline", "")).strip(),
+        })
     if not prepared:
         return 0
-    ss = get_spreadsheet()
-    ws = ss.worksheet("topics")
+
+    ws = ensure_worksheet("topics")
     _ensure_topic_detail_columns(ws)
+    headers = [str(value).strip() for value in ws.row_values(1)]
+    while headers and not headers[-1]:
+        headers.pop()
+
+    header_positions = {}
+    for index, header in enumerate(headers):
+        key = header.strip().lower()
+        if key and key not in header_positions:
+            header_positions[key] = index
+
+    missing = [header for header in HEADERS["topics"] if header.lower() not in header_positions]
+    if missing:
+        start_col = len(headers) + 1
+        end_col = start_col + len(missing) - 1
+        if ws.col_count < end_col:
+            ws.add_cols(end_col - ws.col_count)
+        ws.update(
+            f"{rowcol_to_a1(1, start_col)}:{rowcol_to_a1(1, end_col)}",
+            [missing],
+            value_input_option="USER_ENTERED",
+        )
+        headers.extend(missing)
+        for index, header in enumerate(headers):
+            key = header.strip().lower()
+            if key and key not in header_positions:
+                header_positions[key] = index
+
     start_id = get_next_id(ws)
-    batch = [[start_id + i, r["grade"], r["subject"], r["title"], r["product"], 0, "", "", r["deadline"], "", "", "", "", ""] for i, r in enumerate(prepared)]
-    for i in range(0, len(batch), 50):
-        chunk = batch[i:i + 50]
+    batch = []
+    expected = []
+    for offset, item in enumerate(prepared):
+        new_id = start_id + offset
+        values = {
+            "id": new_id, "grade": item["grade"], "subject": item["subject"],
+            "title": item["title"], "product": item["product"], "is_booked": 0,
+            "booked_by": "", "booked_at": "", "deadline": item["deadline"],
+            "description": "", "goal": "", "expected_result": "",
+            "recommendations": "", "criteria": "",
+        }
+        row = [""] * len(headers)
+        for key, value in values.items():
+            position = header_positions.get(key)
+            if position is not None:
+                row[position] = value
+        batch.append(row)
+        expected.append((new_id, item["title"]))
+
+    for offset in range(0, len(batch), 50):
+        chunk = batch[offset:offset + 50]
         for attempt in range(5):
             try:
-                ws.append_rows(chunk, value_input_option="USER_ENTERED")
+                ws.append_rows(chunk, value_input_option="USER_ENTERED", table_range="A1")
                 break
-            except Exception as e:
+            except Exception as error:
                 if attempt == 4:
                     raise
-                time.sleep(20 * (attempt + 1) if ("429" in str(e) or "Quota" in str(e)) else 3 * (attempt + 1))
-        if i + 50 < len(batch):
+                delay = 20 * (attempt + 1) if ("429" in str(error) or "Quota" in str(error)) else 3 * (attempt + 1)
+                time.sleep(delay)
+        if offset + 50 < len(batch):
             time.sleep(3)
+
+    clear_sheet_read_cache()
+    get_topics_cached.clear()
+    saved_rows = ws.get_all_values()
+    id_col = header_positions.get("id", 0)
+    title_col = header_positions.get("title", 3)
+    saved_pairs = {
+        (_ids_equal(row[id_col], expected_id), str(row[title_col]).strip())
+        for row in saved_rows[1:]
+        if len(row) > max(id_col, title_col)
+    }
+    missing_saved = [
+        f"ID {expected_id}: {title}"
+        for expected_id, title in expected
+        if not any(id_matches and saved_title == str(title).strip()
+                   for id_matches, saved_title in saved_pairs)
+    ]
+    if missing_saved:
+        raise RuntimeError(
+            "Google Таблицы не подтвердили сохранение всех тем. Не найдены: "
+            + ", ".join(missing_saved[:5])
+        )
+
     try:
         log_action("учитель", "массовое добавление тем", f"добавлено: {len(batch)}")
     except Exception:
         pass
-    # Invalidate both cache layers so the teacher dashboard immediately sees every added row.
     clear_sheet_read_cache()
     get_topics_cached.clear()
     return len(batch)
-
 
 def _ensure_topic_detail_columns(ws):
     """Safely add optional topic-card columns to older spreadsheets."""
