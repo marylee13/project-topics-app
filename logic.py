@@ -339,18 +339,71 @@ def log_action(actor, action, details=""):
 
 
 def add_topic(grade, subject, title, product, deadline="", description="", goal="", expected_result="", recommendations="", criteria=""):
-    ss = get_spreadsheet()
+    """Append a topic using the actual header positions, even if columns were rearranged."""
     ws = ensure_worksheet("topics")
     _ensure_topic_detail_columns(ws)
+    headers = [str(value).strip() for value in ws.row_values(1)]
+    while headers and not headers[-1]:
+        headers.pop()
+    header_positions = {}
+    for index, header in enumerate(headers):
+        key = header.strip().lower()
+        if key and key not in header_positions:
+            header_positions[key] = index
+
+    required = HEADERS["topics"]
+    missing = [header for header in required if header.lower() not in header_positions]
+    if missing:
+        start_col = len(headers) + 1
+        end_col = start_col + len(missing) - 1
+        if ws.col_count < end_col:
+            ws.add_cols(end_col - ws.col_count)
+        ws.update(
+            f"{rowcol_to_a1(1, start_col)}:{rowcol_to_a1(1, end_col)}",
+            [missing],
+            value_input_option="USER_ENTERED",
+        )
+        headers.extend(missing)
+        for index, header in enumerate(headers):
+            key = header.strip().lower()
+            if key and key not in header_positions:
+                header_positions[key] = index
+
     new_id = get_next_id(ws)
-    ws.append_row([new_id, grade, subject, title, product, 0, "", "", deadline or "",
-                   description, goal, expected_result, recommendations, criteria], value_input_option="USER_ENTERED")
+    values_by_header = {
+        "id": new_id, "grade": grade, "subject": subject, "title": title,
+        "product": product, "is_booked": 0, "booked_by": "", "booked_at": "",
+        "deadline": deadline or "", "description": description, "goal": goal,
+        "expected_result": expected_result, "recommendations": recommendations,
+        "criteria": criteria,
+    }
+    row = [""] * len(headers)
+    for key, value in values_by_header.items():
+        position = header_positions.get(key)
+        if position is not None:
+            row[position] = value
+
+    ws.append_row(row, value_input_option="USER_ENTERED", table_range="A1")
+
+    # Confirm that Google Sheets actually contains the new row before reporting success.
+    clear_sheet_read_cache()
+    get_topics_cached.clear()
+    saved_rows = ws.get_all_values()
+    id_col = header_positions.get("id", 0)
+    title_col = header_positions.get("title", 3)
+    confirmed = any(
+        len(saved_row) > max(id_col, title_col)
+        and _ids_equal(saved_row[id_col], new_id)
+        and str(saved_row[title_col]).strip() == str(title).strip()
+        for saved_row in saved_rows[1:]
+    )
+    if not confirmed:
+        raise RuntimeError("Google Таблицы не подтвердили сохранение новой темы. Проверьте лист topics.")
+
     try:
         log_action("учитель", "добавлена тема", f"id={new_id}, {grade}: {subject}: {title}")
     except Exception:
         pass
-    # Invalidate both the parsed topics cache and the raw Google Sheets snapshot.
-    # Otherwise the dashboard can keep showing the previous topic count for up to 30 seconds.
     clear_sheet_read_cache()
     get_topics_cached.clear()
     return new_id
