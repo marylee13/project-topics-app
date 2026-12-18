@@ -383,7 +383,20 @@ def add_topic(grade, subject, title, product, deadline="", description="", goal=
         if position is not None:
             row[position] = value
 
-    ws.append_row(row, value_input_option="USER_ENTERED", table_range="A1")
+    # Write to an explicit row instead of append_row: on imported sheets with
+    # shifted/blank columns Google Sheets may detect the wrong table boundary.
+    current_rows = ws.get_all_values()
+    last_data_row = max(
+        (index + 1 for index, values in enumerate(current_rows)
+         if any(str(value).strip() for value in values)),
+        default=1,
+    )
+    target_row = last_data_row + 1
+    last_col = max(len(headers), len(row))
+    if ws.col_count < last_col:
+        ws.add_cols(last_col - ws.col_count)
+    write_range = f"A{target_row}:{rowcol_to_a1(target_row, last_col)}"
+    ws.update(write_range, [row], value_input_option="USER_ENTERED")
 
     # Confirm that Google Sheets actually contains the new row before reporting success.
     clear_sheet_read_cache()
