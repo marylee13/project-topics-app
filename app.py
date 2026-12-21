@@ -1060,10 +1060,13 @@ else:
             topic["_export_class"] = cls or "Класс не указан"
 
         class_order = {name: index for index, name in enumerate(CLASSES)}
+        # Сначала группируем по классу, затем сортируем учеников по ФИО.
+        # Если у одного ученика несколько тем, они окажутся рядом.
         booked_for_doc.sort(key=lambda t: (
             class_order.get(t.get("_export_class"), len(class_order)),
             str(t.get("_export_class") or "").casefold(),
-            str(t.get("title") or "").casefold(),
+            str(t.get("booked_by") or "").strip().casefold(),
+            str(t.get("title") or "").strip().casefold(),
         ))
 
         doc = Document()
