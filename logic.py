@@ -175,7 +175,7 @@ def ensure_worksheet(name):
         headers = HEADERS.get(name, ["id"])
         try:
             ws = ss.add_worksheet(title=name, rows=2000, cols=max(len(headers), 14))
-            ws.update("A1", [headers], value_input_option="USER_ENTERED")
+            ws.update(values=[headers], range_name="A1", value_input_option="USER_ENTERED")
             time.sleep(0.3)
             return ws
         except Exception:
@@ -190,7 +190,7 @@ def init_sheets():
         if name not in existing_titles:
             try:
                 ws = ss.add_worksheet(title=name, rows=2000, cols=max(len(headers), 14))
-                ws.update("A1", [headers], value_input_option="USER_ENTERED")
+                ws.update(values=[headers], range_name="A1", value_input_option="USER_ENTERED")
                 time.sleep(0.5)
             except Exception:
                 pass
@@ -204,7 +204,7 @@ def ensure_all_sheets():
         if name not in existing_titles:
             try:
                 ws = ss.add_worksheet(title=name, rows=2000, cols=max(len(headers), 14))
-                ws.update("A1", [headers], value_input_option="USER_ENTERED")
+                ws.update(values=[headers], range_name="A1", value_input_option="USER_ENTERED")
                 time.sleep(0.4)
             except Exception:
                 pass
@@ -459,8 +459,8 @@ def add_topics_bulk(rows):
         if ws.col_count < end_col:
             ws.add_cols(end_col - ws.col_count)
         ws.update(
-            f"{rowcol_to_a1(1, start_col)}:{rowcol_to_a1(1, end_col)}",
-            [missing],
+            values=[missing],
+            range_name=f"{rowcol_to_a1(1, start_col)}:{rowcol_to_a1(1, end_col)}",
             value_input_option="USER_ENTERED",
         )
         headers.extend(missing)
@@ -549,8 +549,8 @@ def _ensure_topic_detail_columns(ws):
             ws.add_cols(end_col - ws.col_count)
 
         ws.update(
-            f"{rowcol_to_a1(1, start_col)}:{rowcol_to_a1(1, end_col)}",
-            [missing],
+            values=[missing],
+            range_name=f"{rowcol_to_a1(1, start_col)}:{rowcol_to_a1(1, end_col)}",
             value_input_option="USER_ENTERED",
         )
         clear_sheet_read_cache()
