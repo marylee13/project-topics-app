@@ -755,13 +755,30 @@ def unbook_topic(topic_id, actor="учитель", sheet_row=None, expected_titl
 
 
 def delete_topic(topic_id):
-    ss = get_spreadsheet()
-    ws = ss.worksheet("topics")
-    row = find_row_by_id(ws, topic_id)
-    if row:
+    """Delete an unbooked topic and invalidate all topic caches."""
+    try:
+        current = next(
+            (topic for topic in get_topics() if _ids_equal(topic.get("id"), topic_id)),
+            None,
+        )
+        if current is None:
+            return False, "Тема не найдена. Обновите список и попробуйте ещё раз."
+        if current.get("is_booked") == 1:
+            return False, "Нельзя удалить забронированную тему. Сначала снимите бронь."
+
+        ws = get_spreadsheet().worksheet("topics")
+        row = find_row_by_id(ws, topic_id)
+        if not row:
+            return False, "Тема не найдена в таблице."
+        title = str(current.get("title") or "").strip()
         ws.delete_rows(row)
-        log_action("учитель", "удалена тема", f"topic_id={topic_id}")
+        clear_sheet_read_cache()
         get_topics_cached.clear()
+        log_action("учитель", "удалена тема", f"topic_id={topic_id}, title={title}")
+        return True, f"Тема «{title or topic_id}» удалена."
+    except Exception as e:
+        logging.exception("Could not delete topic")
+        return False, f"Не удалось удалить тему: {str(e)[:180]}"
 
 
 def update_topic(topic_id, grade, subject, title, product, deadline="", description="", goal="", expected_result="", recommendations="", criteria=""):
