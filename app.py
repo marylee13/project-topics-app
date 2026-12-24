@@ -823,6 +823,24 @@ else:
                                 e_criteria = st.text_area("Критерии оценки", value=t.get("criteria", ""), key=f"criteria_{t['id']}")
                                 if st.form_submit_button("💾 Сохранить"):
                                     update_topic(t["id"], eg, es, et, ep, ed, e_desc, e_goal, e_result, e_recommend, e_criteria); st.rerun()
+                            if t.get("is_booked"):
+                                st.caption("Чтобы удалить эту тему, сначала снимите бронь.")
+                            else:
+                                confirm_delete = st.checkbox(
+                                    "Подтверждаю удаление этой темы",
+                                    key=f"confirm_delete_topic_{t['id']}",
+                                )
+                                if st.button(
+                                    "🗑 Удалить тему",
+                                    key=f"delete_topic_{t['id']}",
+                                    disabled=not confirm_delete,
+                                ):
+                                    ok, message = delete_topic(t["id"])
+                                    if ok:
+                                        st.success(message)
+                                        st.rerun()
+                                    else:
+                                        st.error(message)
         else:
             st.info("Тем пока нет.")
 
