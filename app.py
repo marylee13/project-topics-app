@@ -1096,12 +1096,12 @@ else:
 
         heading = doc.add_heading("Забронированные темы проектов", level=1)
         heading.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        table = doc.add_table(rows=1, cols=3)
+        table = doc.add_table(rows=1, cols=4)
         table.style = "Table Grid"
         table.alignment = WD_TABLE_ALIGNMENT.CENTER
         table.autofit = False
-        widths = [Cm(11), Cm(7), Cm(5)]
-        headers = ["Тема", "ФИО", "Роспись"]
+        widths = [Cm(1), Cm(10), Cm(6), Cm(4)]
+        headers = ["№", "Тема", "ФИО", "Роспись"]
         for cell, label, width in zip(table.rows[0].cells, headers, widths):
             cell.text = label
             cell.width = width
@@ -1113,11 +1113,12 @@ else:
                     run.font.size = Pt(12)
 
         current_class = None
+        topic_number = 0
         for topic in booked_for_doc:
             cls = topic.get("_export_class", "Класс не указан")
             if cls != current_class:
                 class_cells = table.add_row().cells
-                class_cells[0].merge(class_cells[1]).merge(class_cells[2])
+                class_cells[0].merge(class_cells[1]).merge(class_cells[2]).merge(class_cells[3])
                 class_cells[0].text = cls
                 for paragraph in class_cells[0].paragraphs:
                     for run in paragraph.runs:
@@ -1126,8 +1127,10 @@ else:
                         run.font.size = Pt(11)
                 current_class = cls
 
+            topic_number += 1
             cells = table.add_row().cells
-            values = [str(topic.get("title") or "").strip(),
+            values = [str(topic_number),
+                      str(topic.get("title") or "").strip(),
                       str(topic.get("booked_by") or "").strip(), ""]
             for cell, value, width in zip(cells, values, widths):
                 cell.text = value
