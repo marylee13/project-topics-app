@@ -124,9 +124,18 @@ def get_drive_service():
         return build("drive", "v3", credentials=credentials)
     except Exception as e:
         logging.exception("Google Drive OAuth initialization failed")
+        # Show the underlying Google error to the teacher without exposing OAuth secrets.
+        detail = f"{type(e).__name__}: {str(e)}"
+        for secret_key in ("refresh_token", "client_secret"):
+            try:
+                secret_value = str(dict(st.secrets["google_drive_oauth"]).get(secret_key, "")).strip()
+                if secret_value:
+                    detail = detail.replace(secret_value, "[скрыто]")
+            except Exception:
+                pass
+        detail = detail[:350]
         raise RuntimeError(
-            "Не удалось подключить Google Drive. Проверьте google_drive_oauth в Secrets "
-            "и убедитесь, что OAuth-токен действителен."
+            "Не удалось подключить Google Drive. Подробности для диагностики: " + detail
         ) from e
 
 
